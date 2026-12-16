@@ -7,6 +7,7 @@ using NexaStore.Domain.Inventory;
 using NexaStore.Domain.Orders;
 using NexaStore.Infrastructure.AI;
 using NexaStore.Infrastructure.Knowledge;
+using NexaStore.Infrastructure.Security;
 
 namespace NexaStore.Infrastructure.Persistence;
 
@@ -27,6 +28,7 @@ public sealed class NexaStoreDbContext(DbContextOptions<NexaStoreDbContext> opti
     public DbSet<AgentWorkflowState> AgentWorkflowStates => Set<AgentWorkflowState>();
     public DbSet<AgentConversationSummary> AgentConversationSummaries => Set<AgentConversationSummary>();
     public DbSet<HumanApprovalRequest> HumanApprovalRequests => Set<HumanApprovalRequest>();
+    public DbSet<SecurityAuditEvent> SecurityAuditEvents => Set<SecurityAuditEvent>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {

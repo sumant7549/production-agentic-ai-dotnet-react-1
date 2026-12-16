@@ -17,9 +17,9 @@ public sealed class LocalAssistantToolProvider(
     public ValueTask<IList<AITool>> GetToolsAsync(CancellationToken cancellationToken = default) =>
         ValueTask.FromResult<IList<AITool>>(tools.CreateAll()
             .Select(tool => tool is AIFunction function
-            ? (AITool)new JevObservedFunction(function, jevContext)
-            : tool)
-            .ToArray());        
+                ? (AITool)new JevObservedFunction(function, jevContext)
+                : tool)
+            .ToArray());
 }
 
 public sealed class McpAssistantToolProvider(
@@ -37,30 +37,28 @@ public sealed class McpAssistantToolProvider(
     {
         if (_tools is not null) return _tools;
 
-        //Acquire the Initialization Lock
         await _initializationLock.WaitAsync(cancellationToken);
         try
         {
             if (_tools is not null) return _tools;
 
-            //MCP Http Transport
             var transport = new HttpClientTransport(
                 new HttpClientTransportOptions
                 {
                     Endpoint = new Uri(options.ServerUrl),
                     Name = "NexaStore MCP",
-                    ConnectionTimeout = TimeSpan.FromSeconds(options.ConnectionTimeoutSeconds)
+                    ConnectionTimeout = TimeSpan.FromSeconds(options.ConnectionTimeoutSeconds),
+                    AdditionalHeaders = string.IsNullOrWhiteSpace(options.AccessToken)
+                        ? null
+                        : new Dictionary<string, string> { ["Authorization"] = $"Bearer {options.AccessToken}" }
                 },
                 loggerFactory);
-            // Creating the MCP Client
             _client = await McpClient.CreateAsync(transport, loggerFactory: loggerFactory, cancellationToken: cancellationToken);
-            // MCP Mode:- Discover tools dynamically
             var discovered = await _client.ListToolsAsync(cancellationToken: cancellationToken);
             var allowed = options.AllowedTools.ToHashSet(StringComparer.Ordinal);
             _tools = discovered
                 .Where(tool => allowed.Contains(tool.Name))
-                .Select(tool =>(AITool) new JevObservedFunction(tool, jevContext, activityTracker))
-                .Cast<AITool>()
+                .Select(tool => (AITool)new JevObservedFunction(tool, jevContext, activityTracker))
                 .ToArray();
 
             var missing = allowed.Except(_tools.Select(tool => tool.Name), StringComparer.Ordinal).ToArray();

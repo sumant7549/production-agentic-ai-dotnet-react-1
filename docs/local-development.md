@@ -165,6 +165,20 @@ The original Module 14 recording creates it before applying it:
 dotnet ef migrations add AddHumanApprovalWorkflow --project backend/NexaStore.Infrastructure --startup-project backend/NexaStore.Api
 ```
 
+Module 16 adds `AddSecurityAuditEvents`, which persists security-relevant human
+approval decisions without storing prompts, answers, credentials, or document
+content. In a recording checkout, create it and then update the database:
+
+```powershell
+dotnet ef migrations add AddSecurityAuditEvents --project backend/NexaStore.Infrastructure --startup-project backend/NexaStore.Api
+dotnet ef database update --project backend/NexaStore.Infrastructure --startup-project backend/NexaStore.Api --connection "Host=localhost;Port=5432;Database=nexastore;Username=nexastore;Password=NexaStore_Local_2026!"
+```
+
+If `AddSecurityAuditEvents` already exists after copying or merging branch 16,
+do not create another migration for the same model change. Run only the second
+command. See [Module 16 assurance documentation](security-evaluation-observability.md)
+for development tokens and the role-separated demo.
+
 ### If `database update` reports pending model changes
 
 Do not suppress `PendingModelChangesWarning`. It means the model compiled from

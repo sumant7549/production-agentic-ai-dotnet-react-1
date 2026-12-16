@@ -1,10 +1,17 @@
 import axios from "axios";
 import { env } from "@/config/env";
+import { getDevelopmentToken } from "@/lib/auth";
 
 export const http = axios.create({
   baseURL: env.apiBaseUrl,
   timeout: 15_000,
   headers: { Accept: "application/json" },
+});
+
+http.interceptors.request.use(async (config) => {
+  if (!config.headers.Authorization)
+    config.headers.Authorization = `Bearer ${await getDevelopmentToken("customer")}`;
+  return config;
 });
 
 export type ApiProblem = {

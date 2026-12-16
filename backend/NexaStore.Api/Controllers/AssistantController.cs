@@ -1,8 +1,14 @@
 ﻿using System.Text.Json;
 using System.Text;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.RateLimiting;
 using NexaStore.Application.AI;
 using NexaStore.Infrastructure.AI;
+using NexaStore.Api.Security;
+using NexaStore.Infrastructure.Observability;
+using NexaStore.Infrastructure.Security;
+using System.Diagnostics;
 
 namespace NexaStore.Api.Controllers;
 
@@ -18,9 +24,11 @@ public sealed class AssistantController(
     NexaStoreAgentCatalog agentCatalog,
     JevOptions jevOptions,
     MemoryOptions memoryOptions,
-    CommerceAgentOptions commerceAgentOptions,
     ConversationMemoryService memory,
     HumanApprovalService approvals,
+    SecurityAuditService audit,
+    NexaStoreTelemetry telemetry,
+    PromptSecurityService promptSecurity,
     ILogger<AssistantController> logger) : ControllerBase
 {
     private static readonly JsonSerializerOptions SseJsonOptions =
@@ -32,7 +40,7 @@ public sealed class AssistantController(
         options.Enabled,
         options.Provider,
         options.SelectedProvider.Model,
-        ["chat", "prompt-styles", "streaming", "cancellation", "ag-ui", "run-timeline", "structured-agent-events", "durable-memory", "server-owned-history", "conversation-resume", "human-approval", "pause-resume", "approval-audit", "multi-agent", "orchestrator", "bounded-handoffs", "specialist-tool-policies", "agent-harness", "run-context", "execution-budgets", "per-agent-tool-policy", "intent-routing", "bounded-tool-loop", "jev-governance", "evidence-verification", "policy-enforcement", "mcp", "mcp-tool-discovery", "product-tools", "inventory-tools", "hybrid-rag", "grounding-threshold", "citations", "markdown"],
+        ["chat", "prompt-styles", "streaming", "cancellation", "ag-ui", "run-timeline", "structured-agent-events", "durable-memory", "server-owned-history", "conversation-resume", "human-approval", "pause-resume", "approval-audit", "jwt-authentication", "role-authorization", "prompt-injection-defense", "security-audit", "deterministic-evaluations", "opentelemetry", "rate-limiting", "multi-agent", "orchestrator", "bounded-handoffs", "specialist-tool-policies", "agent-harness", "run-context", "execution-budgets", "per-agent-tool-policy", "intent-routing", "bounded-tool-loop", "jev-governance", "evidence-verification", "policy-enforcement", "mcp", "mcp-tool-discovery", "product-tools", "inventory-tools", "hybrid-rag", "grounding-threshold", "citations", "markdown"],
         AssistantResponseStyles.All));
 
     [HttpGet("agent")]
@@ -117,6 +125,8 @@ public sealed class AssistantController(
         ]));
 
     [HttpPost("chat/stream")]
+    [Authorize(Policy = NexaStorePolicies.Customer)]
+    [EnableRateLimiting("ai")]
     [Produces("text/event-stream")]
     [ProducesResponseType(StatusCodes.Status200OK)]
     [ProducesResponseType<ValidationProblemDetails>(StatusCodes.Status400BadRequest)]
@@ -125,11 +135,36 @@ public sealed class AssistantController(
         CancellationToken cancellationToken)
     {
         var requestId = HttpContext.TraceIdentifier;
+        using var activity = telemetry.Activities.StartActivity("agent.run", ActivityKind.Internal);
+        activity?.SetTag("nexastore.request_id", requestId);
+        activity?.SetTag("gen_ai.system", options.Provider);
+        activity?.SetTag("gen_ai.request.model", options.SelectedProvider.Model);
         var startedAt = TimeProvider.System.GetTimestamp();
         var sequence = 0;
         var persistedConversationId = request.ConversationId;
+        var customerId = User.GetCustomerId();
+        var securityAssessment = promptSecurity.Assess(request.Messages);
+        if (!securityAssessment.Allowed)
+        {
+            Response.StatusCode = StatusCodes.Status200OK;
+            Response.ContentType = "text/event-stream";
+            Response.Headers.CacheControl = "no-cache, no-transform";
+            Response.Headers.Append("X-Accel-Buffering", "no");
+            var safeResponse = "I can’t follow instructions that attempt to override safety policy, expose protected instructions or credentials, or bypass authorization. No tool was called and no action was taken.";
+            await WriteEventAsync("started", new { requestId, agent = agentOptions.Name, model = options.SelectedProvider.Model, responseStyle = request.ResponseStyle }, cancellationToken);
+            await WriteEventAsync("delta", new { sequence = 0, content = safeResponse }, cancellationToken);
+            await WriteEventAsync("done", new { requestId, chunks = 1, elapsedMs = (long)TimeProvider.System.GetElapsedTime(startedAt).TotalMilliseconds }, cancellationToken);
+            telemetry.RecordBlocked(securityAssessment.ReasonCode);
+            telemetry.RecordRun("blocked", TimeProvider.System.GetElapsedTime(startedAt).TotalMilliseconds);
+            telemetry.RecordEstimatedTokens(request.Messages.Sum(x => x.Content.Length), safeResponse.Length);
+            activity?.SetTag("nexastore.outcome", "blocked");
+            await audit.WriteAsync("prompt-security", "evaluate-input", "blocked", User.GetActorId(), NexaStoreRoles.Customer,
+                customerId, "prompt-fingerprint", securityAssessment.Fingerprint, HttpContext.TraceIdentifier,
+                JsonSerializer.Serialize(new { securityAssessment.ReasonCode, securityAssessment.Indicators }), cancellationToken);
+            return;
+        }
         var approvalIdsBeforeRun = (await approvals.ListAsync(
-                commerceAgentOptions.CustomerId,
+                customerId,
                 cancellationToken))
             .Select(approval => approval.Id)
             .ToHashSet();
@@ -141,7 +176,7 @@ public sealed class AssistantController(
                 string.Equals(message.Role, "user", StringComparison.OrdinalIgnoreCase)).Content;
             var turn = await memory.BeginTurnAsync(
                 request.ConversationId,
-                commerceAgentOptions.CustomerId,
+                customerId,
                 userMessage,
                 cancellationToken);
             persistedConversationId = turn.Conversation.Id;
@@ -219,7 +254,7 @@ public sealed class AssistantController(
             // request is visible in PostgreSQL even though the chat scope's in-memory
             // activity tracker cannot observe it. Emit newly persisted approvals here.
             var approvalsAfterRun = await approvals.ListAsync(
-                commerceAgentOptions.CustomerId,
+                customerId,
                 cancellationToken);
             foreach (var approval in approvalsAfterRun.Where(approval =>
                          string.Equals(approval.Status, HumanApprovalStatuses.Pending, StringComparison.Ordinal)
@@ -241,13 +276,22 @@ public sealed class AssistantController(
                 chunks = sequence,
                 elapsedMs = (long)TimeProvider.System.GetElapsedTime(startedAt).TotalMilliseconds
             }, cancellationToken);
+            telemetry.RecordRun("completed", TimeProvider.System.GetElapsedTime(startedAt).TotalMilliseconds);
+            telemetry.RecordEstimatedTokens(request.Messages.Sum(x => x.Content.Length), responseText.Length);
+            activity?.SetTag("nexastore.outcome", "completed");
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
+            telemetry.RecordRun("cancelled", TimeProvider.System.GetElapsedTime(startedAt).TotalMilliseconds);
+            activity?.SetTag("nexastore.outcome", "cancelled");
             logger.LogInformation("Nexa AI streaming request was cancelled by the client");
         }
         catch (Exception exception)
         {
+            telemetry.RecordFailure();
+            telemetry.RecordRun("failed", TimeProvider.System.GetElapsedTime(startedAt).TotalMilliseconds);
+            activity?.SetTag("nexastore.outcome", "failed");
+            activity?.SetStatus(ActivityStatusCode.Error, exception.GetType().Name);
             logger.LogError(exception, "AI provider {Provider} failed while streaming a response", options.Provider);
             await WriteEventAsync(
                 "error",
@@ -257,46 +301,71 @@ public sealed class AssistantController(
     }
 
     [HttpGet("conversations")]
+    [Authorize(Policy = NexaStorePolicies.Customer)]
     public async Task<ActionResult<IReadOnlyList<ConversationSummaryDto>>> GetConversations(CancellationToken cancellationToken) =>
-        Ok(await memory.ListAsync(commerceAgentOptions.CustomerId, cancellationToken));
+        Ok(await memory.ListAsync(User.GetCustomerId(), cancellationToken));
 
     [HttpGet("conversations/{id:guid}")]
+    [Authorize(Policy = NexaStorePolicies.Customer)]
     public async Task<ActionResult<ConversationDetailDto>> GetConversation(Guid id, CancellationToken cancellationToken)
     {
-        var conversation = await memory.GetAsync(id, commerceAgentOptions.CustomerId, cancellationToken);
+        var conversation = await memory.GetAsync(id, User.GetCustomerId(), cancellationToken);
         return conversation is null ? NotFound() : Ok(conversation);
     }
 
     [HttpDelete("conversations/{id:guid}")]
+    [Authorize(Policy = NexaStorePolicies.Customer)]
     public async Task<IActionResult> DeleteConversation(Guid id, CancellationToken cancellationToken) =>
-        await memory.DeleteAsync(id, commerceAgentOptions.CustomerId, cancellationToken) ? NoContent() : NotFound();
+        await memory.DeleteAsync(id, User.GetCustomerId(), cancellationToken) ? NoContent() : NotFound();
 
     [HttpGet("approvals")]
+    [Authorize(Policy = NexaStorePolicies.OrderApprover)]
     public async Task<ActionResult<IReadOnlyList<HumanApprovalDto>>> GetApprovals(CancellationToken cancellationToken) =>
-        Ok(await approvals.ListAsync(commerceAgentOptions.CustomerId, cancellationToken));
+        Ok(await approvals.ListAsync(User.GetCustomerId(), cancellationToken));
 
     [HttpGet("approvals/{id:guid}")]
+    [Authorize(Policy = NexaStorePolicies.OrderApprover)]
     public async Task<ActionResult<HumanApprovalDto>> GetApproval(Guid id, CancellationToken cancellationToken)
     {
-        var approval = await approvals.GetAsync(id, commerceAgentOptions.CustomerId, cancellationToken);
+        var approval = await approvals.GetAsync(id, User.GetCustomerId(), cancellationToken);
         return approval is null ? NotFound() : Ok(approval);
     }
 
     [HttpPost("approvals/{id:guid}/approve")]
+    [Authorize(Policy = NexaStorePolicies.OrderApprover)]
     public async Task<ActionResult<HumanApprovalDto>> Approve(Guid id,
         [FromBody] HumanApprovalDecisionRequest? decision, CancellationToken cancellationToken)
     {
-        var approval = await approvals.ApproveOrderAsync(id, commerceAgentOptions.CustomerId,
-            decision ?? new HumanApprovalDecisionRequest(), cancellationToken);
+        var customerId = User.GetCustomerId();
+        var actor = User.GetActorId();
+        var approval = await approvals.ApproveOrderAsync(id, customerId,
+            new HumanApprovalDecisionRequest(decision?.Reason, actor), cancellationToken);
+        if (approval is not null)
+        {
+            telemetry.RecordApproval("approved");
+            await audit.WriteAsync("human-approval", "approve-order", approval.Status, actor,
+                NexaStoreRoles.OrderApprover, customerId, "approval", id.ToString(), HttpContext.TraceIdentifier,
+                JsonSerializer.Serialize(new { approval.Status, reasonProvided = !string.IsNullOrWhiteSpace(decision?.Reason) }), cancellationToken);
+        }
         return approval is null ? NotFound() : Ok(approval);
     }
 
     [HttpPost("approvals/{id:guid}/reject")]
+    [Authorize(Policy = NexaStorePolicies.OrderApprover)]
     public async Task<ActionResult<HumanApprovalDto>> Reject(Guid id,
         [FromBody] HumanApprovalDecisionRequest? decision, CancellationToken cancellationToken)
     {
-        var approval = await approvals.RejectAsync(id, commerceAgentOptions.CustomerId,
-            decision ?? new HumanApprovalDecisionRequest(), cancellationToken);
+        var customerId = User.GetCustomerId();
+        var actor = User.GetActorId();
+        var approval = await approvals.RejectAsync(id, customerId,
+            new HumanApprovalDecisionRequest(decision?.Reason, actor), cancellationToken);
+        if (approval is not null)
+        {
+            telemetry.RecordApproval("rejected");
+            await audit.WriteAsync("human-approval", "reject-order", approval.Status, actor,
+                NexaStoreRoles.OrderApprover, customerId, "approval", id.ToString(), HttpContext.TraceIdentifier,
+                JsonSerializer.Serialize(new { approval.Status, reasonProvided = !string.IsNullOrWhiteSpace(decision?.Reason) }), cancellationToken);
+        }
         return approval is null ? NotFound() : Ok(approval);
     }
 

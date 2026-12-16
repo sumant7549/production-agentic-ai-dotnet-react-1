@@ -15,6 +15,8 @@ using System.ClientModel.Primitives;
 using NexaStore.Application.Knowledge;
 using NexaStore.Infrastructure.Knowledge;
 using NexaStore.Infrastructure.Mcp;
+using NexaStore.Infrastructure.Security;
+using NexaStore.Infrastructure.Observability;
 
 namespace NexaStore.Infrastructure;
 
@@ -55,6 +57,9 @@ public static class DependencyInjection
         services.AddSingleton<NexaStoreAgentCatalog>();
         services.AddSingleton<IAgentRouter, NexaStoreAgentRouter>();
         services.AddScoped<OrderConfirmationStore>();
+        services.AddSingleton<PromptSecurityService>();
+        services.AddSingleton<NexaStoreTelemetry>();
+        services.AddScoped<SecurityAuditService>();
 
         if (!options.Enabled)
         {

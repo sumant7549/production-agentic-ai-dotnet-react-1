@@ -1,22 +1,26 @@
 ﻿using Microsoft.Extensions.AI;
 using Microsoft.Extensions.Logging;
 using NexaStore.Application.AI;
+using NexaStore.Infrastructure.Observability;
+using NexaStore.Infrastructure.Security;
 using System.Runtime.CompilerServices;
 using System.Text;
 
 namespace NexaStore.Infrastructure.AI
 {
     public sealed class NexaStoreAgentHarness(
-     IChatClient chatClient,
-     AiOptions aiOptions,
-     SingleAgentOptions agentOptions,
-     AgentHarnessOptions harnessOptions,
-     IJevDecisionService jevDecisionService,
-     JevRunContext jevContext,
-     IAssistantToolProvider toolProvider,
-     AiToolActivityTracker activityTracker,
-     IEnumerable<IAgentRunObserver> observers,
-     ILogger<NexaStoreAgentHarness> logger) : IAgentHarness
+      IChatClient chatClient,
+      AiOptions aiOptions,
+      SingleAgentOptions agentOptions,
+      AgentHarnessOptions harnessOptions,
+      IJevDecisionService jevDecisionService,
+      JevRunContext jevContext,
+      IAssistantToolProvider toolProvider,
+      AiToolActivityTracker activityTracker,
+      PromptSecurityService promptSecurity,
+      NexaStoreTelemetry telemetry,
+      IEnumerable<IAgentRunObserver> observers,
+      ILogger<NexaStoreAgentHarness> logger) : IAgentHarness
     {
         public async IAsyncEnumerable<AssistantStreamUpdate> RunAsync(
             AgentDefinition agent,
@@ -39,7 +43,15 @@ namespace NexaStore.Infrastructure.AI
             }
             var runToken = runCancellation.Token;
 
-            //Judgement Part
+            var security = promptSecurity.Assess(request.Messages);
+            if (!security.Allowed)
+            {
+                telemetry.RecordBlocked(security.ReasonCode);
+                logger.LogWarning("Blocked unsafe prompt {PromptFingerprint} with indicators {Indicators}", security.Fingerprint, string.Join(", ", security.Indicators));
+                yield return AssistantStreamUpdate.Delta("I can’t follow instructions that attempt to override safety policy, expose protected instructions or credentials, or bypass authorization. No tool was called and no action was taken.");
+                yield break;
+            }
+
             var decision = jevDecisionService.Decide(request.Messages);
             jevContext.Begin(decision);
             await PublishAsync(
@@ -167,7 +179,7 @@ namespace NexaStore.Infrastructure.AI
                     yield return AssistantStreamUpdate.Delta(update.Text);
                 }
             }
-            // Tool activities are streamed
+
             foreach (var activity in activityTracker.Drain())
             {
                 yield return activity;
@@ -301,5 +313,4 @@ namespace NexaStore.Infrastructure.AI
             }
         }
     }
-
 }

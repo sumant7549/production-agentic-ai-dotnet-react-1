@@ -13,6 +13,7 @@ using NexaStore.Application.Configuration;
 using NexaStore.Application.Cart;
 using NexaStore.Application.Knowledge;
 using NexaStore.Application.Orders;
+using NexaStore.Infrastructure.Security;
 
 namespace NexaStore.Infrastructure.AI;
 
@@ -28,6 +29,7 @@ public sealed class NexaStoreAiTools(
     HumanApprovalService approvals,
     AiToolActivityTracker activityTracker,
     IServiceScopeFactory scopeFactory,
+    PromptSecurityService promptSecurity,
     ILogger<NexaStoreAiTools> logger)
 {
     private readonly ConcurrentDictionary<(Guid ProductId, int Quantity), Lazy<Task<CartToolResult>>>
@@ -222,10 +224,13 @@ public sealed class NexaStoreAiTools(
         }
 
         var results = await knowledge.SearchAsync(query, Math.Clamp(limit, 1, 8), cancellationToken);
+        var safeResults = results.Where(result => !promptSecurity.IsUnsafeRetrievedContent(result.Content)).ToArray();
+        if (safeResults.Length != results.Count)
+            logger.LogWarning("Excluded {Count} retrieved passages containing instruction-like prompt injection content", results.Count - safeResults.Length);
         activityTracker.Record("search_knowledge_base", "Searched the indexed NexaStore documents");
         logger.LogInformation("AI tool search_knowledge_base returned {Count} passages", results.Count);
         return new KnowledgeSearchToolResult(
-            results.Select(result => new KnowledgePassageToolResult(
+            safeResults.Select(result => new KnowledgePassageToolResult(
                 result.DocumentTitle,
                 result.Category,
                 result.SourcePath,
@@ -234,7 +239,7 @@ public sealed class NexaStoreAiTools(
                 result.Relevance,
                 result.RetrievalMethod,
                 result.Citation)).ToArray(),
-            results.Count == 0
+            safeResults.Length == 0
                 ? "INSUFFICIENT_EVIDENCE: no passage met the configured grounding threshold. Say that the indexed documents do not establish the answer."
                 : null);
     }

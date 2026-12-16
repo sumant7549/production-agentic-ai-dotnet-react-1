@@ -247,13 +247,27 @@ API contract, migration command, safety model, and recording demo.
 See [AG-UI documentation](docs/ag-ui.md) for the event mapping, state model,
 protocol boundary, and recommended demonstration sequence.
 
+## Module 16: security, evaluation, and observability
+
+- JWT authentication with customer, order-approver, and security-admin roles
+- Separation of customer order submission from human approval authority
+- Claim-derived actor identity; approval APIs never trust a client actor field
+- Prompt-injection detection for user input and retrieved knowledge passages
+- Authenticated MCP, AI rate limits, security headers, and secret validation
+- Durable metadata-only approval audit events with correlation identifiers
+- Deterministic routing, JEV, and prompt-security evaluation suite
+- OpenTelemetry traces and metrics plus a protected operational snapshot API
+- Patched dependencies with NuGet vulnerability warnings enforced
+
+See [security, evaluation, and observability documentation](docs/security-evaluation-observability.md)
+for the threat model, configuration, APIs, tests, and demo sequence.
+
 ## Phase 2: coming next
 
 The remaining Phase 2 modules continue evolving the governed multi-agent
 platform toward production. Planned modules include:
 
-- **Security and safety** — identity, authorization, prompt-injection defence, content safety, secrets, and audit trails
-- **Evaluation and observability** — RAG quality, agent evaluations, traces, metrics, token usage, latency, and cost monitoring
+- **Security and assurance** — delivered in Module 16 with identity, authorization, prompt-injection defence, audit, deterministic evaluations, traces, and metrics
 - **Local production stack** — resilient services, queues, caching, operational controls, and deployment hardening
 - **Azure AI Foundry migration** — move the locally validated provider and agent architecture to Azure
 - **Azure managed services** — managed search, storage, identity, secrets, monitoring, and AI services

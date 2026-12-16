@@ -456,7 +456,8 @@ export function AssistantPanel({
                             } catch (approvalError) { setError(approvalError instanceof Error ? approvalError.message : "Approval failed."); }
                             finally { setDecidingApproval(undefined); }
                           }}
-                          className="rounded-lg bg-lime-300 px-3 py-1.5 text-[10px] font-black uppercase text-ink-950 disabled:opacity-50">Approve order</button>
+                          title="Executes with the separate order-approver development identity"
+                          className="rounded-lg bg-lime-300 px-3 py-1.5 text-[10px] font-black uppercase text-ink-950 disabled:opacity-50">Approver: approve order</button>
                         <button type="button" disabled={decidingApproval === message.approval.id}
                           onClick={async () => {
                             setDecidingApproval(message.approval!.id); setError(undefined);
@@ -468,7 +469,8 @@ export function AssistantPanel({
                             } catch (approvalError) { setError(approvalError instanceof Error ? approvalError.message : "Rejection failed."); }
                             finally { setDecidingApproval(undefined); }
                           }}
-                          className="rounded-lg border border-rose-300/30 px-3 py-1.5 text-[10px] font-black uppercase text-rose-200 disabled:opacity-50">Reject</button>
+                          title="Executes with the separate order-approver development identity"
+                          className="rounded-lg border border-rose-300/30 px-3 py-1.5 text-[10px] font-black uppercase text-rose-200 disabled:opacity-50">Approver: reject</button>
                       </div>
                     )}
                   </div>

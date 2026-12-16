@@ -1,5 +1,6 @@
 import { env } from "@/config/env";
 import { http } from "@/lib/http";
+import { authorizationHeader } from "@/lib/auth";
 import type {
   AssistantMessage,
   AssistantResponseStyle,
@@ -28,6 +29,7 @@ export async function streamAssistantResponse(
     headers: {
       Accept: "text/event-stream",
       "Content-Type": "application/json",
+      ...(await authorizationHeader("customer")),
     },
     body: JSON.stringify({
       messages: messages
@@ -99,13 +101,12 @@ export async function deleteConversation(id: string) {
 
 export async function decideApproval(id: string, decision: "approve" | "reject", reason?: string) {
   const response = await http.post<HumanApproval>(`/api/assistant/approvals/${id}/${decision}`, {
-    actor: "demo-human-operator",
     reason,
-  });
+  }, { headers: await authorizationHeader("order-approver") });
   return response.data;
 }
 
 export async function getApprovals() {
-  const response = await http.get<HumanApproval[]>("/api/assistant/approvals");
+  const response = await http.get<HumanApproval[]>("/api/assistant/approvals", { headers: await authorizationHeader("order-approver") });
   return response.data;
 }

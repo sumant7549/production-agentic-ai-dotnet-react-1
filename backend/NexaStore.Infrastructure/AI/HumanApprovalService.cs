@@ -9,6 +9,7 @@ using NexaStore.Infrastructure.Persistence;
 namespace NexaStore.Infrastructure.AI
 {
     public sealed record HumanApprovalDecisionRequest(string? Reason = null, string Actor = "demo-human-operator");
+
     public sealed class HumanApprovalService(
         NexaStoreDbContext db,
         ICartService carts,
@@ -40,15 +41,12 @@ namespace NexaStore.Infrastructure.AI
 
         public async Task<IReadOnlyList<HumanApprovalDto>> ListAsync(Guid customerId, CancellationToken cancellationToken)
         {
-            var requests = await db.HumanApprovalRequests.AsNoTracking()
-                          .Where(x => x.CustomerId == customerId)
-                          .OrderByDescending(x=> x.CreatedAt).Take(25).ToListAsync(cancellationToken);
-
+            var query = db.HumanApprovalRequests.AsNoTracking().Where(x => x.CustomerId == customerId);
+            var requests = db.Database.ProviderName?.Contains("Sqlite", StringComparison.Ordinal) == true
+                ? (await query.ToListAsync(cancellationToken)).OrderByDescending(x => x.CreatedAt).Take(25).ToList()
+                : await query.OrderByDescending(x => x.CreatedAt).Take(25).ToListAsync(cancellationToken);
             var result = new List<HumanApprovalDto>(requests.Count);
-            foreach (var request in requests)
-            {
-                result.Add(await ToDtoAsync(request, cancellationToken));
-            }
+            foreach (var request in requests) result.Add(await ToDtoAsync(request, cancellationToken));
             return result;
         }
 
@@ -126,23 +124,20 @@ namespace NexaStore.Infrastructure.AI
         private async Task<HumanApprovalDto> ToDtoAsync(HumanApprovalRequest request, CancellationToken cancellationToken)
         {
             OrderDto? order = null;
-            if(request.OrderId is Guid orderId)
+            if (request.OrderId is Guid orderId)
             {
-                try
-                {
-                    order = await orders.GetOrderAsync(orderId, cancellationToken);
-                }
+                try { order = await orders.GetOrderAsync(orderId, cancellationToken); }
                 catch (NotFoundException) { }
             }
             return ToDto(request, order);
         }
 
         private static HumanApprovalDto ToDto(HumanApprovalRequest request, OrderDto? order = null) =>
-           new(request.Id, request.Action, "high", request.Status, request.Summary, request.ExpiresAt, request.OrderId, order?.OrderNumber, request.Error);
+            new(request.Id, request.Action, "high", request.Status, request.Summary, request.ExpiresAt,
+                request.OrderId, order?.OrderNumber, request.Error);
 
         private static string NormalizeActor(string actor) =>
             string.IsNullOrWhiteSpace(actor) ? "demo-human-operator" : actor.Trim()[..Math.Min(actor.Trim().Length, 200)];
-
 
         private static string CreateCartFingerprint(CartDto cart) =>
             $"{cart.Currency}:{cart.Subtotal}:{string.Join('|', cart.Items.OrderBy(item => item.ProductId).Select(item => $"{item.ProductId:N}:{item.Quantity}:{item.UnitPrice}"))}";

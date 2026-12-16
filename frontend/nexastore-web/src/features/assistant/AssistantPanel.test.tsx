@@ -205,7 +205,7 @@ describe("AssistantPanel", () => {
     renderWithQueryClient(<AssistantPanel open onClose={() => undefined} />);
 
     await user.click(screen.getByRole("button", { name: "Add one NexaBook AI Studio 16 to my cart." }));
-    await user.click(await screen.findByRole("button", { name: "Approve order" }));
+    await user.click(await screen.findByRole("button", { name: "Approver: approve order" }));
 
     expect(decideApproval).toHaveBeenCalledWith("approval-1", "approve");
     expect(await screen.findByText("Order NX-1001 was placed.")).toBeInTheDocument();
