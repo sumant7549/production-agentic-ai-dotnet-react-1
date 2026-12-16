@@ -262,20 +262,13 @@ protocol boundary, and recommended demonstration sequence.
 See [security, evaluation, and observability documentation](docs/security-evaluation-observability.md)
 for the threat model, configuration, APIs, tests, and demo sequence.
 
-## Phase 2: coming next
+## Coming shortly: the Azure production journey
 
-The remaining Phase 2 modules continue evolving the governed multi-agent
-platform toward production. Planned modules include:
+The next modules take the locally validated NexaStore architecture to Azure:
 
-- **Security and assurance** — delivered in Module 16 with identity, authorization, prompt-injection defence, audit, deterministic evaluations, traces, and metrics
-- **Local production stack** — resilient services, queues, caching, operational controls, and deployment hardening
 - **Azure AI Foundry migration** — move the locally validated provider and agent architecture to Azure
 - **Azure managed services** — managed search, storage, identity, secrets, monitoring, and AI services
 - **AKS production deployment** — container orchestration, scaling, health, resilience, and release strategy
-- **Final Agentic NexaStore** — complete enterprise architecture and end-to-end production demonstration
-
-Phase 2 will be delivered as a deeper continuation; Phase 1 remains a complete,
-runnable application with a meaningful student outcome of its own.
 
 ## Backend status
 
