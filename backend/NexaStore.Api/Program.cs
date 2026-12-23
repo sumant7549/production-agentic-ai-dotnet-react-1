@@ -48,16 +48,12 @@ builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme).AddJw
     options.MapInboundClaims = false;
     options.TokenValidationParameters = new TokenValidationParameters
     {
-        ValidateIssuer = true,
-        ValidIssuer = securityOptions.Issuer,
-        ValidateAudience = true,
-        ValidAudience = securityOptions.Audience,
+        ValidateIssuer = true, ValidIssuer = securityOptions.Issuer,
+        ValidateAudience = true, ValidAudience = securityOptions.Audience,
         ValidateIssuerSigningKey = true,
         IssuerSigningKey = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(securityOptions.SigningKey)),
-        ValidateLifetime = true,
-        ClockSkew = TimeSpan.FromSeconds(30),
-        NameClaimType = "name",
-        RoleClaimType = "http://schemas.microsoft.com/ws/2008/06/identity/claims/role"
+        ValidateLifetime = true, ClockSkew = TimeSpan.FromSeconds(30),
+        NameClaimType = "name", RoleClaimType = "http://schemas.microsoft.com/ws/2008/06/identity/claims/role"
     };
 });
 builder.Services.AddAuthorization(options =>
@@ -71,18 +67,8 @@ builder.Services.AddRateLimiter(options =>
     options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
     options.AddPolicy("ai", context => RateLimitPartition.GetTokenBucketLimiter(
         context.User.FindFirst("sub")?.Value ?? context.Connection.RemoteIpAddress?.ToString() ?? "anonymous",
-        _ => new TokenBucketRateLimiterOptions {
-            TokenLimit = 10,
-            TokensPerPeriod = 5,
-            ReplenishmentPeriod = TimeSpan.FromMinutes(1),
-            QueueLimit = 1,
-            AutoReplenishment = true
-        }));
-    options.AddFixedWindowLimiter("security-admin", settings => {
-        settings.PermitLimit = 30;
-        settings.Window = TimeSpan.FromMinutes(1);
-        settings.QueueLimit = 0;
-    });
+        _ => new TokenBucketRateLimiterOptions { TokenLimit = 10, TokensPerPeriod = 5, ReplenishmentPeriod = TimeSpan.FromMinutes(1), QueueLimit = 1, AutoReplenishment = true }));
+    options.AddFixedWindowLimiter("security-admin", settings => { settings.PermitLimit = 30; settings.Window = TimeSpan.FromMinutes(1); settings.QueueLimit = 0; });
 });
 builder.Services.AddOpenTelemetry()
     .ConfigureResource(resource => resource.AddService("NexaStore.Api"))
@@ -93,11 +79,12 @@ builder.Services.AddOpenTelemetry()
 var aiOptions = builder.Configuration.GetSection(AiOptions.SectionName).Get<AiOptions>() ?? new AiOptions();
 var agentOptions = builder.Configuration.GetSection(SingleAgentOptions.SectionName).Get<SingleAgentOptions>() ?? new();
 var harnessOptions = builder.Configuration.GetSection(AgentHarnessOptions.SectionName).Get<AgentHarnessOptions>() ?? new();
+var runtimeOptions = builder.Configuration.GetSection(AgentRuntimeOptions.SectionName).Get<AgentRuntimeOptions>() ?? new();
 var multiAgentOptions = builder.Configuration.GetSection(MultiAgentOptions.SectionName).Get<MultiAgentOptions>() ?? new();
 var commerceAgentOptions = builder.Configuration.GetSection(CommerceAgentOptions.SectionName).Get<CommerceAgentOptions>() ?? new();
 var jevOptions = builder.Configuration.GetSection(JevOptions.SectionName).Get<JevOptions>() ?? new();
 var memoryOptions = builder.Configuration.GetSection(MemoryOptions.SectionName).Get<MemoryOptions>() ?? new();
-builder.Services.AddAi(aiOptions, agentOptions, harnessOptions, multiAgentOptions, commerceAgentOptions, jevOptions, memoryOptions);
+builder.Services.AddAi(aiOptions, agentOptions, harnessOptions, runtimeOptions, multiAgentOptions, commerceAgentOptions, jevOptions, memoryOptions);
 var knowledgeOptions = builder.Configuration.GetSection(KnowledgeOptions.SectionName).Get<KnowledgeOptions>() ?? new();
 builder.Services.AddKnowledge(knowledgeOptions, aiOptions);
 var mcpOptions = builder.Configuration.GetSection(McpOptions.SectionName).Get<McpOptions>() ?? new();
@@ -138,6 +125,19 @@ builder.Services.AddSwaggerGen(options =>
         Title = "NexaStore API",
         Version = "v1",
         Description = "Conventional e-commerce API for developers, creators, and AI builders."
+    });
+    options.AddSecurityDefinition("Bearer", new OpenApiSecurityScheme
+    {
+        Type = SecuritySchemeType.Http,
+        Scheme = "bearer",
+        BearerFormat = "JWT",
+        Name = "Authorization",
+        In = ParameterLocation.Header,
+        Description = "Paste only the JWT returned by /api/auth/development-token/{role}. Do not include the 'Bearer ' prefix."
+    });
+    options.AddSecurityRequirement(document => new OpenApiSecurityRequirement
+    {
+        [new OpenApiSecuritySchemeReference("Bearer", document)] = []
     });
 });
 builder.Services.AddHealthChecks()

@@ -57,6 +57,18 @@ Never use `http://localhost:8080/mcp` when the API runs in Visual Studio. Port
 `8080` is the API container's internal port and is only appropriate inside that
 container.
 
+Module 17 runs Microsoft Agent Framework inside the same local API process. It
+does not require Azure Portal, an Azure subscription, an additional container,
+or a database migration. Confirm the active execution path with:
+
+```powershell
+Invoke-RestMethod http://localhost:5175/api/assistant/runtime
+```
+
+Set `AgentRuntime:Provider` to `MicrosoftAgentFramework` for the module demo or
+`Native` to compare with the earlier direct `IChatClient` path, then restart the
+API after changing configuration.
+
 ## 3. Create and apply EF Core migrations
 
 The Visual Studio profile intentionally does not apply migrations at startup.

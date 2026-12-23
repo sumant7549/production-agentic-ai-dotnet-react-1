@@ -20,6 +20,7 @@ Coupon code: `95FF08AB8F2CFAE7E4CE`
 [![PostgreSQL](https://img.shields.io/badge/PostgreSQL-pgvector-4169E1?logo=postgresql&logoColor=white)](https://github.com/pgvector/pgvector)
 [![Docker](https://img.shields.io/badge/Docker-Compose-2496ED?logo=docker&logoColor=white)](https://docs.docker.com/compose/)
 [![MCP](https://img.shields.io/badge/MCP-Streamable_HTTP-7C3AED)](https://modelcontextprotocol.io/)
+[![MAF](https://img.shields.io/badge/Microsoft-Agent_Framework-5C2D91)](https://learn.microsoft.com/agent-framework/)
 
 **Computing for Developers, Creators & AI Builders**
 
@@ -71,6 +72,7 @@ flowchart LR
     ORCH[NexaStore Orchestrator]
     AGENTS[Sales Product Support Policy Enterprise Commerce Operations]
     HARNESS[Agent Harness]
+    MAF[Microsoft Agent Framework]
     MCP[MCP tools and resources]
     RAG[Hybrid RAG]
     DB[(PostgreSQL + pgvector)]
@@ -80,8 +82,9 @@ flowchart LR
     API --> ORCH
     ORCH --> AGENTS
     AGENTS --> HARNESS
-    HARNESS --> LLM
-    HARNESS --> MCP
+    HARNESS --> MAF
+    MAF --> LLM
+    MAF --> MCP
     MCP --> RAG
     MCP --> DB
     RAG --> DB
@@ -262,11 +265,25 @@ protocol boundary, and recommended demonstration sequence.
 See [security, evaluation, and observability documentation](docs/security-evaluation-observability.md)
 for the threat model, configuration, APIs, tests, and demo sequence.
 
+## Module 17: Microsoft Agent Framework
+
+- Existing specialist agents adapted to MAF `ChatClientAgent` instances
+- Reuses the OpenAI/Ollama `IChatClient`, MCP tools, RAG, memory and React UI
+- Selectable `Native` and `MicrosoftAgentFramework` runtimes for comparison
+- Preserves deterministic routing, JEV, HITL, authorization and audit controls
+- Adds a runtime-inspection API and startup configuration validation
+- Runs locally without an Azure subscription or Azure Portal
+- Establishes the deployment seam for the following Microsoft Foundry module
+
+See [Microsoft Agent Framework documentation](docs/microsoft-agent-framework.md)
+for the architecture mapping, responsibility boundary, configuration, tests,
+common mistakes and complete recording sequence.
+
 ## Coming shortly: the Azure production journey
 
 The next modules take the locally validated NexaStore architecture to Azure:
 
-- **Azure AI Foundry migration** — move the locally validated provider and agent architecture to Azure
+- **Microsoft Foundry migration** — host the locally validated MAF agent architecture on Azure
 - **Azure managed services** — managed search, storage, identity, secrets, monitoring, and AI services
 - **AKS production deployment** — container orchestration, scaling, health, resilience, and release strategy
 

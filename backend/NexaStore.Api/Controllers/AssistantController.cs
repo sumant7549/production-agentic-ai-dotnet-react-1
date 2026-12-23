@@ -20,6 +20,7 @@ public sealed class AssistantController(
     AiOptions options,
     SingleAgentOptions agentOptions,
     AgentHarnessOptions harnessOptions,
+    AgentRuntimeOptions runtimeOptions,
     MultiAgentOptions multiAgentOptions,
     NexaStoreAgentCatalog agentCatalog,
     JevOptions jevOptions,
@@ -40,7 +41,7 @@ public sealed class AssistantController(
         options.Enabled,
         options.Provider,
         options.SelectedProvider.Model,
-        ["chat", "prompt-styles", "streaming", "cancellation", "ag-ui", "run-timeline", "structured-agent-events", "durable-memory", "server-owned-history", "conversation-resume", "human-approval", "pause-resume", "approval-audit", "jwt-authentication", "role-authorization", "prompt-injection-defense", "security-audit", "deterministic-evaluations", "opentelemetry", "rate-limiting", "multi-agent", "orchestrator", "bounded-handoffs", "specialist-tool-policies", "agent-harness", "run-context", "execution-budgets", "per-agent-tool-policy", "intent-routing", "bounded-tool-loop", "jev-governance", "evidence-verification", "policy-enforcement", "mcp", "mcp-tool-discovery", "product-tools", "inventory-tools", "hybrid-rag", "grounding-threshold", "citations", "markdown"],
+        ["chat", "prompt-styles", "streaming", "cancellation", "microsoft-agent-framework", "maf-chat-client-agent", "runtime-switching", "ag-ui", "run-timeline", "structured-agent-events", "durable-memory", "server-owned-history", "conversation-resume", "human-approval", "pause-resume", "approval-audit", "jwt-authentication", "role-authorization", "prompt-injection-defense", "security-audit", "deterministic-evaluations", "opentelemetry", "rate-limiting", "multi-agent", "orchestrator", "bounded-handoffs", "specialist-tool-policies", "agent-harness", "run-context", "execution-budgets", "per-agent-tool-policy", "intent-routing", "bounded-tool-loop", "jev-governance", "evidence-verification", "policy-enforcement", "mcp", "mcp-tool-discovery", "product-tools", "inventory-tools", "hybrid-rag", "grounding-threshold", "citations", "markdown"],
         AssistantResponseStyles.All));
 
     [HttpGet("agent")]
@@ -109,6 +110,19 @@ public sealed class AssistantController(
             "Correlated structured lifecycle logging",
             "Streaming cancellation propagation"
         ]));
+
+    [HttpGet("runtime")]
+    [ProducesResponseType<AgentRuntimeProfileDto>(StatusCodes.Status200OK)]
+    public ActionResult<AgentRuntimeProfileDto> GetRuntimeProfile() => Ok(new AgentRuntimeProfileDto(
+        runtimeOptions.Provider,
+        string.Equals(runtimeOptions.Provider, AgentRunTimeProviders.MicrosoftAgentFramework, StringComparison.OrdinalIgnoreCase)
+            ? "Microsoft Agent Framework"
+            : "Microsoft.Extensions.AI native execution",
+        "Existing NexaStore specialists execute through a selectable provider-neutral runtime adapter",
+        true,
+        ["Specialist definitions and prompts", "OpenAI or Ollama IChatClient", "MCP and local AITools", "React SSE and AG-UI contract", "PostgreSQL/pgvector memory and knowledge"],
+        ["ChatClientAgent construction", "Agent instructions and identity", "Provider-neutral streaming", "Tool-enabled agent execution"],
+        ["Routing and least privilege", "Prompt-injection defense", "JEV policy and evidence verification", "Authentication and authorization", "Human approval and audit"]));
 
     [HttpGet("jev")]
     [ProducesResponseType<JevProfileDto>(StatusCodes.Status200OK)]

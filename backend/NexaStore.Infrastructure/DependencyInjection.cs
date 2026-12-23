@@ -27,6 +27,7 @@ public static class DependencyInjection
         AiOptions options,
         SingleAgentOptions agentOptions,
         AgentHarnessOptions harnessOptions,
+        AgentRuntimeOptions runtimeOptions,
         MultiAgentOptions multiAgentOptions,
         CommerceAgentOptions commerceAgentOptions,
         JevOptions jevOptions,
@@ -35,6 +36,7 @@ public static class DependencyInjection
         ArgumentNullException.ThrowIfNull(options);
         ArgumentNullException.ThrowIfNull(agentOptions);
         ArgumentNullException.ThrowIfNull(harnessOptions);
+        ArgumentNullException.ThrowIfNull(runtimeOptions);
         ArgumentNullException.ThrowIfNull(multiAgentOptions);
         ArgumentNullException.ThrowIfNull(commerceAgentOptions);
         ArgumentNullException.ThrowIfNull(jevOptions);
@@ -42,6 +44,7 @@ public static class DependencyInjection
         options.Validate();
         agentOptions.Validate();
         harnessOptions.Validate();
+        runtimeOptions.Validate();
         multiAgentOptions.Validate();
         commerceAgentOptions.Validate();
         jevOptions.Validate();
@@ -49,6 +52,7 @@ public static class DependencyInjection
         services.AddSingleton(options);
         services.AddSingleton(agentOptions);
         services.AddSingleton(harnessOptions);
+        services.AddSingleton(runtimeOptions);
         services.AddSingleton(multiAgentOptions);
         services.AddSingleton(commerceAgentOptions);
         services.AddSingleton(jevOptions);
@@ -118,6 +122,17 @@ public static class DependencyInjection
         services.AddScoped<JevRunContext>();
         services.AddSingleton<IJevDecisionService, JevDecisionService>();
         services.AddScoped<IAgentRunObserver, LoggingAgentRunObserver>();
+        if(string.Equals(
+            runtimeOptions.Provider,
+            AgentRunTimeProviders.MicrosoftAgentFramework,
+            StringComparison.OrdinalIgnoreCase))
+        {
+            services.AddScoped<IAgentExecutionRuntime, MicrosoftAgentFrameworkExecutionRuntime>();
+        }
+        else
+        {
+            services.AddScoped<IAgentExecutionRuntime, NativeAgentExecutionRuntime>();
+        }
         services.AddScoped<IAgentHarness, NexaStoreAgentHarness>();
         services.AddScoped<NexaStoreAiTools>();
         if (multiAgentOptions.Enabled)

@@ -249,6 +249,35 @@ public sealed class CommerceApiTests(NexaStoreApiFactory factory) : IClassFixtur
     }
 
     [Fact]
+    public async Task AgentRuntimeProfile_DescribesMafBoundary()
+    {
+        var client = factory.CreateClient();
+
+        var profile = await client.GetFromJsonAsync<AgentRuntimeProfileDto>(
+            "/api/assistant/runtime",
+            CancellationToken.None);
+
+        Assert.NotNull(profile);
+        Assert.Equal(AgentRunTimeProviders.MicrosoftAgentFramework, profile.Provider);
+        Assert.Equal("Microsoft Agent Framework", profile.Framework);
+        Assert.True(profile.RunsLocally);
+        Assert.Contains(profile.FrameworkResponsibilities, item => item.Contains("ChatClientAgent", StringComparison.Ordinal));
+        Assert.Contains(profile.ApplicationResponsibilities, item => item.Contains("JEV", StringComparison.Ordinal));
+        Assert.Contains(profile.ReusedComponents, item => item.Contains("MCP", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void AgentRuntime_ResolvesMicrosoftAgentFrameworkAdapter()
+    {
+        using var scope = factory.Services.CreateScope();
+
+        var runtime = scope.ServiceProvider.GetRequiredService<IAgentExecutionRuntime>();
+
+        Assert.IsType<MicrosoftAgentFrameworkExecutionRuntime>(runtime);
+        Assert.Equal(AgentRunTimeProviders.MicrosoftAgentFramework, runtime.Name);
+    }
+
+    [Fact]
 #pragma warning disable OPENAI001 // Verifies the intentionally selected Responses API adapter.
     public void OpenAiProvider_UsesResponsesApiAdapter()
     {

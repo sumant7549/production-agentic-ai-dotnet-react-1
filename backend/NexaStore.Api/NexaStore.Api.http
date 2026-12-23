@@ -27,6 +27,10 @@ Accept: application/json
 GET {{NexaStore.Api_HostAddress}}/api/assistant/harness
 Accept: application/json
 
+### Microsoft Agent Framework adapter and responsibility boundary
+GET {{NexaStore.Api_HostAddress}}/api/assistant/runtime
+Accept: application/json
+
 ### Multi-agent orchestrator and specialist capabilities
 GET {{NexaStore.Api_HostAddress}}/api/assistant/agents
 Accept: application/json

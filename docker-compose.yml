@@ -70,6 +70,7 @@ services:
       AgentHarness__MaximumRunDurationSeconds: ${AGENT_HARNESS_MAXIMUM_RUN_DURATION_SECONDS:-120}
       AgentHarness__MaximumConversationMessages: ${AGENT_HARNESS_MAXIMUM_CONVERSATION_MESSAGES:-20}
       AgentHarness__MaximumAvailableTools: ${AGENT_HARNESS_MAXIMUM_AVAILABLE_TOOLS:-20}
+      AgentRuntime__Provider: ${AGENT_RUNTIME_PROVIDER:-MicrosoftAgentFramework}
       MultiAgent__Enabled: ${MULTI_AGENT_ENABLED:-true}
       MultiAgent__OrchestratorName: ${MULTI_AGENT_ORCHESTRATOR_NAME:-NexaStore Orchestrator}
       MultiAgent__MaximumHandoffs: ${MULTI_AGENT_MAXIMUM_HANDOFFS:-1}

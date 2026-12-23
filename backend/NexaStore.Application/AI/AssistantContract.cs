@@ -1,4 +1,6 @@
-﻿namespace NexaStore.Application.AI
+﻿using System.Security;
+
+namespace NexaStore.Application.AI
 {
     public sealed record AssistantMessageDto(string Role, string Content);
     public sealed record AssistantChatRequest(
@@ -59,6 +61,16 @@
             int MaximumToolIterations,
             IReadOnlyList<string> AllowedTools,
             IReadOnlyList<string> Controls
+        );
+
+    public sealed record AgentRuntimeProfileDto(
+        string Provider,
+        string Framework,
+        string ExecutionModel,
+        bool RunsLocally,
+        IReadOnlyList<string> ReusedComponents,
+        IReadOnlyList<string> FrameworkResponsibilities,
+        IReadOnlyList<string> ApplicationResponsibilities
         );
 
     public sealed record SpecialistAgentProfileDto(

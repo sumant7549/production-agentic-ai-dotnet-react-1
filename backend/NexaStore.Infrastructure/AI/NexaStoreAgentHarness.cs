@@ -9,18 +9,18 @@ using System.Text;
 namespace NexaStore.Infrastructure.AI
 {
     public sealed class NexaStoreAgentHarness(
-      IChatClient chatClient,
-      AiOptions aiOptions,
-      SingleAgentOptions agentOptions,
-      AgentHarnessOptions harnessOptions,
-      IJevDecisionService jevDecisionService,
-      JevRunContext jevContext,
-      IAssistantToolProvider toolProvider,
-      AiToolActivityTracker activityTracker,
-      PromptSecurityService promptSecurity,
-      NexaStoreTelemetry telemetry,
-      IEnumerable<IAgentRunObserver> observers,
-      ILogger<NexaStoreAgentHarness> logger) : IAgentHarness
+    IAgentExecutionRuntime runtime,
+    AiOptions aiOptions,
+    SingleAgentOptions agentOptions,
+    AgentHarnessOptions harnessOptions,
+    IJevDecisionService jevDecisionService,
+    JevRunContext jevContext,
+    IAssistantToolProvider toolProvider,
+    AiToolActivityTracker activityTracker,
+    PromptSecurityService promptSecurity,
+    NexaStoreTelemetry telemetry,
+    IEnumerable<IAgentRunObserver> observers,
+    ILogger<NexaStoreAgentHarness> logger) : IAgentHarness
     {
         public async IAsyncEnumerable<AssistantStreamUpdate> RunAsync(
             AgentDefinition agent,
@@ -159,24 +159,26 @@ namespace NexaStore.Infrastructure.AI
                 yield break;
             }
 
-            var chatMessages = CreateMessages(agent, request, decision);
+            var chatMessages = CreateMessages(request);
             var chatOptions = CreateChatOptions(availableTools);
             var response = new StringBuilder();
 
-            await foreach (var update in chatClient.GetStreamingResponseAsync(
+            var executionRequest = new AgentExecutionRequest(
+                agent,
+                AssistantPromptFactory.Create(agent, request.ResponseStyle, decision),
                 chatMessages,
-                chatOptions,
-                cancellationToken: runToken))
+                chatOptions);
+            await foreach (var text in runtime.StreamAsync(executionRequest, runToken))
             {
                 foreach (var activity in activityTracker.Drain())
                 {
                     yield return activity;
                 }
 
-                if (!string.IsNullOrEmpty(update.Text))
+                if (!string.IsNullOrEmpty(text))
                 {
-                    response.Append(update.Text);
-                    yield return AssistantStreamUpdate.Delta(update.Text);
+                    response.Append(text);
+                    yield return AssistantStreamUpdate.Delta(text);
                 }
             }
 
@@ -247,22 +249,12 @@ namespace NexaStore.Infrastructure.AI
             }
         }
 
-        private static List<ChatMessage> CreateMessages(
-            AgentDefinition agent,
-            AgentRunRequest request,
-            JevDecisionDto decision)
-        {
-            var messages = new List<ChatMessage>(request.Messages.Count + 1)
-        {
-            new(ChatRole.System, AssistantPromptFactory.Create(agent, request.ResponseStyle, decision))
-        };
-            messages.AddRange(request.Messages.Select(message => new ChatMessage(
+        private static List<ChatMessage> CreateMessages(AgentRunRequest request) =>
+            request.Messages.Select(message => new ChatMessage(
                 string.Equals(message.Role, "assistant", StringComparison.OrdinalIgnoreCase)
                     ? ChatRole.Assistant
                     : ChatRole.User,
-                message.Content.Trim())));
-            return messages;
-        }
+                message.Content.Trim())).ToList();
 
         private ChatOptions CreateChatOptions(IReadOnlyList<AITool> tools)
         {
